@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Health Tracker</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Reads text from photos (OCR). Loaded from the internet, nothing to install. -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- Reads PDF files. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="heart">❤</span> My Health Tracker</div>
+    <nav id="nav">
+      <button data-view="dashboard" class="active">Dashboard</button>
+      <button data-view="labs">Lab reports</button>
+      <button data-view="rx">Prescriptions</button>
+      <button data-view="appts">Appointments</button>
+      <button data-view="doctors">Doctors</button>
+      <button data-view="settings">Profile &amp; sharing</button>
+    </nav>
+  </header>
+
+  <main id="app"><p class="muted">Loading…</p></main>
+
+  <!-- Pop-up window used for all forms -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button id="modal-close" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-foot"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <input type="file" id="file-input" accept="image/*,application/pdf" hidden>
+  <input type="file" id="backup-input" accept="application/json,.json" hidden>
+
+  <script src="app.js"></script>
+</body>
+</html>
