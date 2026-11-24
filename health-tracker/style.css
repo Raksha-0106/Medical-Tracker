@@ -125,6 +125,49 @@ textarea { min-height: 70px; resize: vertical; }
 .row input.md { flex: 1.4; }
 .row-head { display: flex; gap: .4rem; font-size: .75rem; color: var(--muted); padding-right: 2rem; }
 
+/* ============ Medicine rows (prescription form) ============ */
+#rows-med { counter-reset: med; gap: .6rem; }
+.med-row {
+  counter-increment: med;
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr) 10.5rem 9rem 2rem;
+  grid-template-areas:
+    "sn name  name dose rm"
+    "sn times food dur  rm";
+  gap: .5rem;
+  align-items: center;
+  padding: .6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafbfc;
+}
+.med-row .sn { grid-area: sn; align-self: start; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: .9rem; }
+.med-row .sn::before { content: counter(med); }
+.med-row .m-name { grid-area: name; }
+.med-row .m-dose { grid-area: dose; }
+.med-row .m-times { grid-area: times; display: flex; gap: .3rem; flex-wrap: wrap; }
+.med-row .m-food { grid-area: food; }
+.med-row .m-dur { grid-area: dur; }
+.med-row .m-rm { grid-area: rm; align-self: start; }
+
+.pill { display: inline-flex; margin: 0; font-weight: 500; cursor: pointer; }
+.pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pill span { padding: .35rem .65rem; border: 1px solid #cfd6dd; border-radius: 999px; background: #fff; font-size: .85rem; white-space: nowrap; user-select: none; }
+.pill:hover span { border-color: var(--primary); }
+.pill input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pill input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  .med-row {
+    grid-template-columns: 2.2rem 1fr 1fr 2rem;
+    grid-template-areas:
+      "sn name  name rm"
+      "sn dose  dur  rm"
+      "sn times times rm"
+      "sn food  food rm";
+  }
+}
+
 .notice { padding: .75rem .9rem; border-radius: 10px; margin-bottom: 1rem; font-size: .92rem; }
 .notice.confirm { background: #fff7e6; border: 1px solid #f5d38a; }
 .notice.info { background: var(--primary-soft); border: 1px solid #b7e0da; }

@@ -1,0 +1,8 @@
+# personal / health data - never upload
+*.pdf
+*.json
+*.jpeg
+*.jpg
+*.png
+*.zip
+.env

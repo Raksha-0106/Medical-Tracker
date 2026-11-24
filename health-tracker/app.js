@@ -265,7 +265,7 @@ function guessDoctor(text) {
     const words = d.name.replace(/^dr\.?\s*/i, '').split(/\s+/).filter(w => w.length > 2 && !generic.test(w) && !/^\d+$/.test(w));
     if (words.length && words.some(w => new RegExp('\\b' + escRe(w) + '\\b', 'i').test(text))) return { id: d.id, seen: d.name };
   }
-  const m = text.match(/\bDr\.?\s+([A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+){0,2})/);
+  const m = text.match(/\bDr\.?[ \t]+([A-Z][A-Za-z.]+(?:[ \t]+(?!Date\b|Reg|MBBS|MD\b)[A-Z][A-Za-z.]+){0,2})/);
   return { id: '', seen: m ? 'Dr. ' + m[1].trim() : '' };
 }
 
@@ -344,17 +344,71 @@ function parseRx(text) {
     take('instructions', INSTR_RE);
     const name = line.slice(0, cut).replace(/[-:,;(]+\s*$/, '').trim();
     if (name.length < 2) continue;
-    medicines.push({
+    medicines.push(normalizeMed({
       name,
       dose: parts.dose || '',
       frequency: parts.frequency || '',
       duration: (parts.duration || '').replace(/^(x|for|×)\s*/i, ''),
       instructions: parts.instructions || '',
-    });
+    }));
   }
   const date = guessDate(text);
   const diag = (text.match(/(?:diagnosis|dx|impression|c\/o|complaints?)\s*[:\-]\s*(.+)/i) || [])[1] || '';
   return { date, diagnosis: diag.trim().slice(0, 120), medicines, nextVisit: findNextVisit(text, date) };
+}
+
+// ---- Medicine timing (Morning / Afternoon / Night) and food ----
+const TIMES = [['Morning'], ['Afternoon'], ['Night']];
+const FOOD_OPTIONS = ['After food', 'Before food', 'With food', 'Empty stomach'];
+
+// "1-0-1" style text from the chosen times, e.g. Morning + Night -> "1-0-1"
+const timesPattern = times => (times.length ? TIMES.map(([t]) => (times.includes(t) ? '1' : '0')).join('-') : '');
+
+// Works out the times of day from text like "1-0-1", "BD", "TDS", "at night"
+function timesFromText(s) {
+  s = String(s || '');
+  const set = new Set();
+  const pat = s.match(/([0-2½])\s*-\s*([0-2½])\s*-\s*([0-2½])(?:\s*-\s*([0-2½]))?/);
+  if (pat) {
+    const p = pat.slice(1).filter(x => x !== undefined).map(x => x !== '0');
+    if (p[0]) set.add('Morning');
+    if (p[1]) set.add('Afternoon');
+    if (p.slice(2).some(Boolean)) set.add('Night');
+  }
+  if (/\b(BD|BID|twice)\b/i.test(s)) { set.add('Morning'); set.add('Night'); }
+  if (/\b(TDS|TID|thrice|three times|QID|four times)\b/i.test(s)) TIMES.forEach(([t]) => set.add(t));
+  if (/\b(HS|QHS|night|bed ?time|dinner)\b/i.test(s)) set.add('Night');
+  if (/\b(morning|breakfast)\b/i.test(s)) set.add('Morning');
+  if (/\b(afternoon|lunch)\b/i.test(s)) set.add('Afternoon');
+  if (!set.size && /\b(OD|once\s+(?:a\s+)?(?:daily|day)|daily)\b/i.test(s)) set.add('Morning');
+  return TIMES.map(([t]) => t).filter(t => set.has(t));
+}
+
+function foodFromText(s) {
+  s = String(s || '');
+  if (/empty stomach/i.test(s)) return 'Empty stomach';
+  if (/before\s+(food|meals?|breakfast|lunch|dinner)/i.test(s) || /\bAC\b/.test(s)) return 'Before food';
+  if (/after\s+(food|meals?|breakfast|lunch|dinner)/i.test(s) || /\bPC\b/.test(s)) return 'After food';
+  if (/with\s+(food|meals?|breakfast|lunch|dinner)/i.test(s)) return 'With food';
+  return '';
+}
+
+// Brings any medicine (scanned, typed, or from an older version) into one shape
+function normalizeMed(m = {}) {
+  if (Array.isArray(m.times)) return { name: '', dose: '', food: '', duration: '', ...m, frequency: timesPattern(m.times) };
+  const freq = m.frequency || '';
+  const instr = m.instructions || '';
+  const times = timesFromText(`${freq} ${instr}`);
+  let food = foodFromText(instr);
+  if (!food && instr && !/bed ?time/i.test(instr)) food = instr; // keep unusual notes, e.g. "with milk"
+  let duration = m.duration || '';
+  if (freq && !times.length) duration = [freq, duration].filter(Boolean).join(', '); // e.g. "SOS", "once a week"
+  return { name: m.name || '', dose: m.dose || '', times, food, duration, frequency: timesPattern(times) };
+}
+
+function whenChips(m) {
+  const times = normalizeMed(m).times;
+  return times.length ? times.map(t => `<span class="badge info">${t}</span>`).join(' ') : '—';
 }
 
 function findNextVisit(text, baseDate) {
@@ -411,13 +465,20 @@ function testRow(t = {}) {
   </div>`;
 }
 function medRow(m = {}) {
-  return `<div class="row med-row">
-    <input name="m_name" placeholder="Medicine e.g. Tab Metformin" value="${esc(m.name)}">
-    <input name="m_dose" class="sm" placeholder="Dose" value="${esc(m.dose)}">
-    <input name="m_frequency" class="sm" placeholder="When e.g. 1-0-1" value="${esc(m.frequency)}">
-    <input name="m_duration" class="sm" placeholder="For e.g. 30 days" value="${esc(m.duration)}">
-    <input name="m_instructions" class="md" placeholder="e.g. after food" value="${esc(m.instructions)}">
-    <button type="button" class="icon-btn" data-remove-row title="Remove">✕</button>
+  m = normalizeMed(m);
+  const foodOpts = [...FOOD_OPTIONS];
+  if (m.food && !foodOpts.includes(m.food)) foodOpts.push(m.food);
+  return `<div class="med-row">
+    <div class="sn" title="Serial no."></div>
+    <input class="m-name" name="m_name" placeholder="Medicine e.g. Tab Metformin" value="${esc(m.name)}">
+    <input class="m-dose" name="m_dose" placeholder="Dose e.g. 500 mg" value="${esc(m.dose)}">
+    <div class="m-times">${TIMES.map(([t]) => `<label class="pill"><input type="checkbox" name="m_time" value="${t}" ${m.times.includes(t) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+    <select class="m-food" name="m_food" title="Before or after food">
+      <option value="">— Food —</option>
+      ${foodOpts.map(f => `<option ${f === m.food ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+    </select>
+    <input class="m-dur" name="m_duration" placeholder="How long e.g. 30 days" value="${esc(m.duration)}">
+    <button type="button" class="icon-btn m-rm" data-remove-row title="Remove">✕</button>
   </div>`;
 }
 
@@ -492,6 +553,7 @@ function openRxForm(rx, scan) {
         <div><label>Diagnosis / reason</label><input name="diagnosis" value="${esc(rx.diagnosis)}"></div>
       </div>
       <label>Medicines</label>
+      <p class="small muted" style="margin:0 0 .5rem">Tap <strong>Morning / Afternoon / Night</strong> to choose when each medicine is taken, and pick before or after food.</p>
       <div class="rows" id="rows-med">${meds.map(medRow).join('')}</div>
       <button type="button" class="btn ghost sm" data-add-row="med">+ Add another medicine</button>
       <div class="field" style="margin-top:1rem"><label>Notes</label><textarea name="notes">${esc(rx.notes)}</textarea></div>
@@ -512,10 +574,13 @@ function openRxForm(rx, scan) {
             ...rx,
             date: val(body, 'date'), doctorId: val(body, 'doctorId'), diagnosis: val(body, 'diagnosis'),
             notes: val(body, 'notes'), active: checked(body, 'active'),
-            medicines: $$('.med-row', body).map(r => ({
-              name: val(r, 'm_name'), dose: val(r, 'm_dose'), frequency: val(r, 'm_frequency'),
-              duration: val(r, 'm_duration'), instructions: val(r, 'm_instructions'),
-            })).filter(m => m.name),
+            medicines: $$('.med-row', body).map(r => {
+              const times = $$('[name="m_time"]:checked', r).map(i => i.value);
+              return {
+                name: val(r, 'm_name'), dose: val(r, 'm_dose'), times, frequency: timesPattern(times),
+                food: val(r, 'm_food'), duration: val(r, 'm_duration'),
+              };
+            }).filter(m => m.name),
           };
           delete updated.nextVisit;
           if (!updated.date) { alert('Please enter the date.'); return false; }
@@ -706,13 +771,13 @@ function apptItem(a, withActions = true) {
 
 function activeMedicines() {
   return state.prescriptions.filter(p => p.active).sort(byDateDesc)
-    .flatMap(p => p.medicines.map(m => ({ ...m, doctorId: p.doctorId, date: p.date })));
+    .flatMap(p => p.medicines.map(m => ({ ...normalizeMed(m), doctorId: p.doctorId, date: p.date })));
 }
 function medsTable(meds) {
   if (!meds.length) return '<p class="empty">No current medicines. Add a prescription and tick “currently taking”.</p>';
-  return `<div class="table-wrap"><table><thead><tr><th>Medicine</th><th>Dose</th><th>When</th><th>For</th><th>Prescribed by</th></tr></thead>
-    <tbody>${meds.map(m => `<tr><td><strong>${esc(m.name)}</strong>${m.instructions ? `<div class="small muted">${esc(m.instructions)}</div>` : ''}</td>
-      <td>${esc(m.dose) || '—'}</td><td>${esc(m.frequency) || '—'}</td><td>${esc(m.duration) || '—'}</td>
+  return `<div class="table-wrap"><table><thead><tr><th>S.No</th><th>Medicine</th><th>Dose</th><th>When</th><th>Food</th><th>How long</th><th>Prescribed by</th></tr></thead>
+    <tbody>${meds.map((m, i) => `<tr><td class="muted">${i + 1}</td><td><strong>${esc(m.name)}</strong></td>
+      <td>${esc(m.dose) || '—'}</td><td>${whenChips(m)}</td><td>${esc(m.food) || '—'}</td><td>${esc(m.duration) || '—'}</td>
       <td class="small">${esc(doctorName(m.doctorId))}<div class="muted">${fmtDate(m.date)}</div></td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -835,8 +900,8 @@ function viewRx() {
         <button class="btn danger sm" data-action="del-rx" data-id="${p.id}">Delete</button>
       </div>
     </div>
-    ${p.medicines.length ? `<div class="table-wrap"><table><thead><tr><th>Medicine</th><th>Dose</th><th>When</th><th>For</th><th>Instructions</th></tr></thead>
-      <tbody>${p.medicines.map(m => `<tr><td><strong>${esc(m.name)}</strong></td><td>${esc(m.dose) || '—'}</td><td>${esc(m.frequency) || '—'}</td><td>${esc(m.duration) || '—'}</td><td>${esc(m.instructions) || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No medicines listed.</p>'}
+    ${p.medicines.length ? `<div class="table-wrap"><table><thead><tr><th>S.No</th><th>Medicine</th><th>Dose</th><th>When</th><th>Food</th><th>How long</th></tr></thead>
+      <tbody>${p.medicines.map(normalizeMed).map((m, i) => `<tr><td class="muted">${i + 1}</td><td><strong>${esc(m.name)}</strong></td><td>${esc(m.dose) || '—'}</td><td>${whenChips(m)}</td><td>${esc(m.food) || '—'}</td><td>${esc(m.duration) || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No medicines listed.</p>'}
     ${p.notes ? `<p class="small">📝 ${esc(p.notes)}</p>` : ''}
   </div>`).join('') : '<div class="card empty">No prescriptions yet.</div>'}`;
 }
@@ -946,8 +1011,8 @@ ${p.allergies ? `<p class="box"><b>Allergies:</b> ${esc(p.allergies)}</p>` : ''}
 ${state.doctors.map(d => `<tr><td>${esc(d.name)}</td><td>${esc(d.specialty)}</td><td>${esc(d.hospital)}</td><td>${esc(d.phone)}</td></tr>`).join('')}</table>
 <h2>Upcoming appointments</h2>${upcoming.length ? `<table><tr><th>Date</th><th>Doctor</th><th>Purpose</th><th>Place</th></tr>
 ${upcoming.map(a => `<tr><td>${fmtDate(a.date)} ${fmtTime(a.time)}</td><td>${esc(doctorName(a.doctorId))}</td><td>${esc(a.purpose)}</td><td>${esc(a.location)}</td></tr>`).join('')}</table>` : '<p class="muted">None booked.</p>'}
-<h2>Current medicines</h2>${meds.length ? `<table><tr><th>Medicine</th><th>Dose</th><th>When</th><th>For</th><th>Instructions</th></tr>
-${meds.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.dose)}</td><td>${esc(m.frequency)}</td><td>${esc(m.duration)}</td><td>${esc(m.instructions)}</td></tr>`).join('')}</table>` : '<p class="muted">None.</p>'}
+<h2>Current medicines</h2>${meds.length ? `<table><tr><th>S.No</th><th>Medicine</th><th>Dose</th><th>When</th><th>Food</th><th>How long</th></tr>
+${meds.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}</td><td>${esc(m.dose)}</td><td>${esc(m.times.join(', ')) || '—'}</td><td>${esc(m.food)}</td><td>${esc(m.duration)}</td></tr>`).join('')}</table>` : '<p class="muted">None.</p>'}
 <h2>Lab reports</h2>${labs.length ? labs.map(l => `<h3>${esc(l.title)} <span class="muted">– ${fmtDate(l.date)}${l.labName ? ', ' + esc(l.labName) : ''}</span></h3>${labTable(l)}${l.notes ? `<p>📝 ${esc(l.notes)}</p>` : ''}`).join('') : '<p class="muted">None.</p>'}
 </body></html>`;
 }
@@ -980,7 +1045,7 @@ async function importBackup() {
         const blob = await (await fetch(f.data)).blob();
         await Store.set(k, { name: f.name, type: f.type, blob });
       }
-      state = { ...defaultState(), ...data.state };
+      state = normalizeState({ ...defaultState(), ...data.state });
       await save(); render(); toast('Backup restored ✔');
     } catch (e) { alert('Could not restore: ' + e.message); }
   };
@@ -1084,7 +1149,7 @@ function bindEvents() {
       return;
     }
     const rm = e.target.closest('[data-remove-row]');
-    if (rm) { rm.closest('.row').remove(); return; }
+    if (rm) { rm.closest('.row, .med-row').remove(); return; }
 
     const btn = e.target.closest('[data-action]');
     if (btn && actions[btn.dataset.action]) {
@@ -1099,11 +1164,17 @@ function bindEvents() {
 /* =====================================================================
    12. START THE APP
    ===================================================================== */
+// Upgrades data saved by older versions of the app
+function normalizeState(s) {
+  s.prescriptions.forEach(p => { p.medicines = (p.medicines || []).map(normalizeMed); });
+  return s;
+}
+
 async function init() {
   await Store.open();
   state = await Store.get('state');
   if (!state) { state = defaultState(); await save(); }
-  state = { ...defaultState(), ...state, profile: { ...defaultState().profile, ...state.profile } };
+  state = normalizeState({ ...defaultState(), ...state, profile: { ...defaultState().profile, ...state.profile } });
   bindEvents();
   render();
 }
