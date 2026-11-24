@@ -1,16 +1,14 @@
 # My Health Tracker
 
-A simple personal health app that runs in your web browser. You don't need to install anything except VS Code.
+A personal health record app that runs entirely in your web browser. It keeps your lab reports, prescriptions, medicines, doctor appointments and doctors' details in one place.
 
-## Start it (2 minutes)
+- **Scan instead of typing:** upload a photo or PDF of a lab report or prescription. The app reads it, and you check the details before saving.
+- **See what matters:** the dashboard shows upcoming appointments, current medicines (with Morning / Afternoon / Night timing and food instructions) and lab results marked High or Low.
+- **Track over time:** compare each lab report with the previous one, and follow a test such as HbA1c across reports.
+- **Private by design:** all data stays in your browser on your own computer. Nothing is uploaded, and there's no account or server.
+- **Share when you choose:** send a read-only summary file to family or a doctor, print it, or download a backup.
 
-1. Unzip the folder somewhere, e.g. `Documents/health-tracker`.
-2. Open VS Code, go to **File → Open Folder…** and choose the `health-tracker` folder.
-3. Use either of these:
-   - **Easiest:** double-click `index.html` in your file explorer and it opens in Chrome or Edge.
-   - **Nicer while editing:** in VS Code, open the Extensions panel (Ctrl+Shift+X), install **Live Server**, then right-click `index.html` and choose **Open with Live Server**. The page reloads automatically every time you save a change.
-
-Use Chrome or Edge.
+No installation needed: open `index.html` in Chrome or Edge.
 
 ## What it does
 
@@ -18,10 +16,32 @@ Use Chrome or Edge.
 |---|---|
 | **Dashboard** | See your next appointments, latest lab report (High/Low results highlighted), current medicines, doctors and allergies |
 | **Lab reports** | Upload a photo or PDF, then **check and confirm** what was read before it's saved. Edit or delete any report, compare each result with your previous report, and track one test (e.g. HbA1c) over time |
-| **Prescriptions** | Upload or add prescriptions and mark them current or stopped. If a "review after 1 month" note is found, it offers to add the appointment |
+| **Prescriptions** | Upload or add prescriptions and mark them current or stopped. Set when and how each medicine is taken (see below). If a "review after 1 month" note is found, it offers to add the appointment |
 | **Appointments** | Add, edit or mark as done. **Monthly** appointments add the next month's visit automatically |
 | **Doctors** | Two doctors are set up already: click **Edit** to fill in their details. You can also add or remove doctors |
-| **Profile & sharing** | Your details, a shareable summary, print, backup and restore |
+| **Profile & sharing** | Your details, a shareable summary, print, backup and restore, and an option to delete all data |
+
+## Medicine timing and food
+
+Each medicine in a prescription has:
+
+- **When:** tick **Morning**, **Afternoon** and/or **Night**. This is stored in the usual `1-0-1` style (Morning–Afternoon–Night).
+- **Food:** After food, Before food, With food or Empty stomach.
+- **How long:** e.g. `30 days`.
+
+When a prescription is scanned, these are filled in from what's written on it, for example:
+
+| Written on prescription | Filled in as |
+|---|---|
+| `1-0-1`, `BD`, `twice daily` | Morning + Night |
+| `TDS`, `thrice daily` | Morning + Afternoon + Night |
+| `HS`, `at bedtime` | Night |
+| `OD`, `once daily` | Morning |
+| `AC` / `PC` | Before food / After food |
+
+Always check these on the review screen before saving. Unusual instructions (e.g. `SOS`, `once a week`, `with milk`) are kept as text so nothing is lost.
+
+The current medicines table (Dashboard, Prescriptions page and shareable summary) shows a serial number, the medicine, dose, when, food, how long and the prescribing doctor.
 
 ## Scanning photos & PDFs
 
@@ -32,9 +52,10 @@ Use Chrome or Edge.
 
 ## Where is my data?
 
-Your data is saved **inside your browser on this computer**. Nothing goes to the internet.
+Your data is saved **inside your browser on this computer**. Nothing goes to the internet, and **nothing is stored in this GitHub repository**: it only holds the app's code.
 
-- ⚠️ If you clear your browser's "site data", or use a different browser or computer, you won't see your data there. Use **Profile & sharing → Download backup** regularly (keep it in Google Drive, for example), and **Restore from backup** on a new device.
+- ⚠️ If you clear your browser's "site data", or use a different browser or computer, you won't see your data there. Use **Profile & sharing → Download backup** regularly (keep it in Google Drive, for example), and **Restore from backup** on a new device. A backup includes your uploaded files.
+- Never commit backups, reports or photos to Git. The `.gitignore` already blocks `.json`, `.pdf`, image and `.zip` files.
 
 ## Showing it to others
 
@@ -46,7 +67,18 @@ Your data is saved **inside your browser on this computer**. Nothing goes to the
 - `index.html`: the page layout
 - `style.css`: colours and look
 - `app.js`: all the logic, split into numbered sections (storage, scanning, forms, pages…)
+- `.gitignore`: keeps personal files (backups, PDFs, photos) out of Git
 
-Small tweaks to try: change colours at the top of `style.css` (`--primary`), or the default appointment purpose ("Monthly check-up") in `openApptForm` in `app.js`.
+Small tweaks to try: change colours at the top of `style.css` (`--primary`), the default appointment purpose ("Monthly check-up") in `openApptForm` in `app.js`, or the food choices in `FOOD_OPTIONS` in `app.js`.
+
+## Saving changes to GitHub
+
+After editing, run these in the VS Code terminal (or use the **Source Control** tab: **Commit**, then **Sync Changes**):
+
+```
+git add .
+git commit -m "Describe what you changed"
+git push
+```
 
 *This app helps you keep records. It is not medical advice, so always discuss your results with your doctor.*
