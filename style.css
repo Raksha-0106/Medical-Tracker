@@ -98,6 +98,14 @@ tr.high td:first-child { border-left: 3px solid var(--high); }
 tr.low td:first-child { border-left: 3px solid var(--low); }
 .num { font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* ============ Lab comparison insights ============ */
+.insight-list { list-style: none; padding: 0; margin: 0 0 .9rem; }
+.insight-list li { padding: .5rem .7rem; border-radius: 8px; margin-bottom: .35rem; background: var(--bg); font-size: .92rem; }
+.insight-list li.good { background: var(--ok-soft); }
+.insight-list li.warn { background: var(--high-soft); }
+.insight-list li.mid { background: var(--low-soft); }
+.chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* ============ Appointment items ============ */
 .appt { display: flex; gap: .9rem; align-items: center; padding: .65rem 0; border-bottom: 1px solid var(--line); }
 .appt:last-child { border-bottom: none; }

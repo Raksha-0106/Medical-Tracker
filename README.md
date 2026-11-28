@@ -14,7 +14,7 @@ No installation needed: open `index.html` in Chrome or Edge.
 
 | Page | What you can do |
 |---|---|
-| **Dashboard** | See your next appointments, latest lab report (High/Low results highlighted), current medicines, doctors and allergies |
+| **Dashboard** | See your next appointments, latest lab report (High/Low results highlighted), **how it compares with your previous results** (back to normal, newly out of range, closer to or further from range, with the change and %), current medicines, doctors and allergies. After you upload a new lab report, the app takes you straight to this comparison |
 | **Lab reports** | Upload a photo or PDF, then **check and confirm** what was read before it's saved. Edit or delete any report, compare each result with your previous report, and track one test (e.g. HbA1c) over time |
 | **Prescriptions** | Upload or add prescriptions and mark them current or stopped. Set when and how each medicine is taken (see below). If a "review after 1 month" note is found, it offers to add the appointment |
 | **Appointments** | Add, edit or mark as done. **Monthly** appointments add the next month's visit automatically |
