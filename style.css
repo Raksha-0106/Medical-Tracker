@@ -154,17 +154,20 @@ textarea { min-height: 70px; resize: vertical; }
 .med-row .sn::before { content: counter(med); }
 .med-row .m-name { grid-area: name; }
 .med-row .m-dose { grid-area: dose; }
-.med-row .m-times { grid-area: times; display: flex; gap: .3rem; flex-wrap: wrap; }
+.med-row .m-times { grid-area: times; display: flex; flex-direction: column; }
 .med-row .m-food { grid-area: food; }
 .med-row .m-dur { grid-area: dur; }
 .med-row .m-rm { grid-area: rm; align-self: start; }
 
-.pill { display: inline-flex; margin: 0; font-weight: 500; cursor: pointer; }
-.pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.pill span { padding: .35rem .65rem; border: 1px solid #cfd6dd; border-radius: 999px; background: #fff; font-size: .85rem; white-space: nowrap; user-select: none; }
-.pill:hover span { border-color: var(--primary); }
-.pill input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
-.pill input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Dosage pattern 1-0-1 with hollow circles underneath (filled = taken) */
+.dosage { display: inline-grid; grid-template-columns: repeat(5, auto); justify-items: center; column-gap: .15rem; row-gap: .2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dosage .sep { color: var(--muted); }
+.dot { display: inline-block; width: .75rem; height: .75rem; border: 1.5px solid var(--primary); border-radius: 50%; background: transparent; padding: 0; }
+.dot.on { background: var(--primary); }
+.dosage-edit .dots { display: flex; justify-content: center; gap: .55rem; margin-top: .3rem; }
+.dosage-edit button.dot { width: 1rem; height: 1rem; cursor: pointer; }
+.dosage-edit button.dot:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+input.m-freq.invalid { border-color: var(--danger); }
 
 @media (max-width: 700px) {
   .med-row {
