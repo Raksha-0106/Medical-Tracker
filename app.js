@@ -126,17 +126,37 @@ function doctorOptions(selected) {
 /* =====================================================================
    3. LAB RESULT FLAGS (High / Low / Normal)
    ===================================================================== */
-function computeFlag(t) {
-  const v = parseFloat(String(t.value ?? '').replace(/[<>=\s]/g, ''));
-  const r = String(t.range || '');
-  if (isNaN(v) || !r) return '';
+// Lower / upper limit of a normal range such as "70-100", "<200" or ">40".
+// Limits are kept as the text printed on the report, so no decimals are invented.
+function rangeLimits(range) {
+  // drop thousands commas ("1,50,000-4,50,000"), but leave a possible decimal comma ("4,5") alone
+  const r = String(range || '').replace(/\d{1,3}(?:,\d{2})*,\d{3}/g, n => n.replace(/,/g, ''));
+  if (/\d,\d/.test(r)) return null; // ambiguous – don't judge against it
   let m = r.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/i);
-  if (m) return v < +m[1] ? 'low' : v > +m[2] ? 'high' : 'normal';
+  if (m) return { lo: m[1], hi: m[2] };
   m = r.match(/^\s*(?:<=?|up\s*to|upto|less than)\s*(\d+(?:\.\d+)?)/i);
-  if (m) return v > +m[1] ? 'high' : 'normal';
+  if (m) return { lo: null, hi: m[1] };
   m = r.match(/^\s*(?:>=?|more than|greater than)\s*(\d+(?:\.\d+)?)/i);
-  if (m) return v < +m[1] ? 'low' : 'normal';
-  return '';
+  if (m) return { lo: m[1], hi: null };
+  return null;
+}
+function computeFlag(t) {
+  const s = String(t.value ?? '').replace(/[<>=\s]/g, '');
+  const v = s.includes(',') ? numVal(s) : parseFloat(s); // "2,10,000" is 210000, not 2
+  const lim = rangeLimits(t.range);
+  if (isNaN(v) || !lim) return '';
+  if (lim.lo !== null && v < +lim.lo) return 'low';
+  if (lim.hi !== null && v > +lim.hi) return 'high';
+  return 'normal';
+}
+// How far a result is outside its normal range, e.g. "30 mg/dL above upper limit (100)".
+// Empty when it is within range, or when the value is not a plain number (e.g. "<5").
+function beyondRangeText(t) {
+  const flag = computeFlag(t), v = numVal(t.value), lim = rangeLimits(t.range);
+  if (!isOut(flag) || isNaN(v) || !lim) return '';
+  const limit = flag === 'high' ? lim.hi : lim.lo;
+  const diff = Math.abs(v - +limit).toFixed(Math.max(decimals(t.value), decimals(limit)));
+  return `${diff}${t.unit ? ' ' + t.unit : ''} ${flag === 'high' ? 'above upper' : 'below lower'} limit (${limit})`;
 }
 function flagBadge(flag) {
   if (flag === 'high') return '<span class="badge high">↑ High</span>';
@@ -144,31 +164,112 @@ function flagBadge(flag) {
   if (flag === 'normal') return '<span class="badge normal">Normal</span>';
   return '';
 }
-function previousLab(lab) {
-  // the most recent earlier report (used to show the "Previous" column)
-  return state.labs
-    .filter(l => l.id !== lab.id && l.date < lab.date)
-    .sort(byDateDesc)
-    .find(l => l.tests.some(t => lab.tests.some(x => x.name.toLowerCase() === t.name.toLowerCase())));
+const testKey = name => String(name || '').trim().toLowerCase();
+function earlierResult(lab, test) {
+  // the most recent earlier value of the same test, from any older report
+  const key = testKey(test.name);
+  for (const l of state.labs.filter(l => l.id !== lab.id && l.date < lab.date).sort(byDateDesc)) {
+    const t = l.tests.find(x => testKey(x.name) === key);
+    if (t) return { ...t, date: l.date, title: l.title };
+  }
+  return null;
+}
+// A result value coloured by where it sits against its normal range
+// (red = high, amber = low, green = normal, plain = no range to judge).
+function valueCell(t, flag) {
+  const tip = flagWord(flag) ? ` title="${flagWord(flag)}"` : '';
+  return `<span class="num val ${flag}"${tip}>${esc(t.value)}${flag === 'high' ? ' ↑' : flag === 'low' ? ' ↓' : ''}</span> <span class="muted">${esc(t.unit)}</span>`;
 }
 function testsTable(lab) {
   if (!lab.tests.length) return '<p class="empty">No test values recorded.</p>';
-  const prev = previousLab(lab);
-  const prevMap = {};
-  if (prev) prev.tests.forEach(t => { prevMap[t.name.toLowerCase()] = t; });
   return `<div class="table-wrap"><table>
-    <thead><tr><th>Test</th><th>Result</th><th>Normal range</th><th>Status</th>${prev ? `<th>Previous (${fmtDate(prev.date)})</th>` : ''}</tr></thead>
+    <thead><tr><th>Test</th><th>Result</th><th>Normal range</th></tr></thead>
     <tbody>${lab.tests.map(t => {
       const f = computeFlag(t);
-      const p = prevMap[t.name.toLowerCase()];
       return `<tr class="${f}">
         <td>${esc(t.name)}</td>
-        <td><span class="num">${esc(t.value)}</span> <span class="muted">${esc(t.unit)}</span></td>
+        <td>${valueCell(t, f)}</td>
         <td class="muted">${esc(t.range) || '—'}</td>
-        <td>${flagBadge(f)}</td>
-        ${prev ? `<td class="muted">${p ? esc(p.value) + ' ' + esc(p.unit) : '—'}</td>` : ''}
       </tr>`;
     }).join('')}</tbody></table></div>`;
+}
+
+/* ---------- Comparing a report with earlier results ---------- */
+// Only plain numbers are compared. Values like "<5", "Positive" or "4,5"
+// (decimal comma?) are left alone rather than guessed at.
+function numVal(v) {
+  const s = String(v ?? '').trim();
+  if (/^-?\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+  if (/^\d{1,3}(,\d{2})*,\d{3}(\.\d+)?$/.test(s)) return parseFloat(s.replace(/,/g, '')); // 1,200 or 2,50,000
+  return NaN;
+}
+const decimals = v => (String(v).split('.')[1] || '').length;
+const normUnit = u => String(u || '').toLowerCase().replace(/\s+/g, '');
+const isOut = f => f === 'high' || f === 'low';
+const flagWord = f => ({ high: 'High', low: 'Low', normal: 'Normal' }[f] || '');
+
+function compareLab(lab) {
+  return lab.tests.map(t => {
+    const prev = earlierResult(lab, t);
+    const row = { test: t, prev, now: computeFlag(t), was: prev ? computeFlag(prev) : '', change: null, kind: 'first' };
+    if (!prev) return row;
+    const a = numVal(prev.value), b = numVal(t.value);
+    row.unitMismatch = normUnit(prev.unit) !== normUnit(t.unit);
+    if (!row.unitMismatch && !isNaN(a) && !isNaN(b)) {
+      row.change = +(b - a).toFixed(Math.max(decimals(prev.value), decimals(t.value)));
+    }
+    if (isOut(row.was) && row.now === 'normal') row.kind = 'back-normal';
+    else if (row.was === 'normal' && isOut(row.now)) row.kind = 'now-out';
+    else if (isOut(row.was) && isOut(row.now)) {
+      if (row.was !== row.now) row.kind = 'flipped';
+      else if (!row.change) row.kind = 'still-out';
+      // still high and went down / still low and went up = moving towards the range
+      else row.kind = (row.now === 'high') === (row.change < 0) ? 'closer' : 'further';
+    } else if (row.was === 'normal' && row.now === 'normal') row.kind = 'in-range';
+    else row.kind = 'unrated'; // no normal range, or not a number
+    return row;
+  });
+}
+
+function compareInsights(lab) {
+  const rows = compareLab(lab);
+  const compared = rows.filter(r => r.prev);
+  if (!compared.length) {
+    return '<p class="empty">Nothing to compare yet. When you add another report with the same tests, you’ll see here what went up, what went down and what is back in range.</p>';
+  }
+  const count = k => compared.filter(r => k.includes(r.kind)).length;
+  const chips = [
+    [count(['back-normal']), 'back to normal', 'normal'],
+    [count(['now-out', 'flipped']), 'newly out of range', 'high'],
+    [count(['closer']), 'closer to range', 'low'],
+    [count(['further', 'still-out']), 'still out of range', 'high'],
+    [count(['in-range']), 'steady in range', 'grey'],
+    [count(['unrated']), 'changed, no range to judge', 'grey'],
+  ].filter(c => c[0]);
+  const earlierDates = [...new Set(compared.map(r => r.prev.date))].sort().reverse();
+  const oneEarlier = earlierDates.length === 1; // all earlier values from one report -> date goes in the header
+
+  return `
+    <div class="small muted" style="margin-bottom:.6rem">Comparing <strong>${esc(lab.title)}</strong> (${fmtDate(lab.date)}) with earlier results from ${earlierDates.map(fmtDate).join(', ')}.
+      ${compared.length} of ${rows.length} tests had an earlier value.</div>
+    <div class="actions" style="margin-bottom:.75rem">${chips.map(([n, label, cls]) => `<span class="badge ${cls}">${n} ${label}</span>`).join('')}</div>
+    <div class="table-wrap"><table class="compare">
+      <thead><tr><th>Test</th><th>Reference range</th>
+        <th>Earlier${oneEarlier ? `<div class="th-date">${fmtDate(earlierDates[0])}</div>` : ''}</th>
+        <th>Latest<div class="th-date">${fmtDate(lab.date)}</div></th>
+        <th>Remarks</th></tr></thead>
+      <tbody>${rows.map((r, i) => {
+        // a remark the owner typed (even if cleared) wins; otherwise suggest the out-of-range difference
+        const remark = 'remark' in r.test ? r.test.remark : beyondRangeText(r.test);
+        return `<tr class="${r.now}">
+        <td>${esc(r.test.name)}</td>
+        <td class="muted">${esc(r.test.range) || '—'}</td>
+        <td>${r.prev ? `${valueCell(r.prev, r.was)}${oneEarlier ? '' : `<div class="small muted">${fmtDate(r.prev.date)}</div>`}` : '<span class="muted">—</span>'}</td>
+        <td>${valueCell(r.test, r.now)}</td>
+        <td class="remark-cell"><input class="remark" data-lab="${lab.id}" data-idx="${i}" value="${esc(remark)}" aria-label="Remark for ${esc(r.test.name)}"></td>
+      </tr>`;
+      }).join('')}</tbody></table></div>
+    <p class="small muted">Worked out from the values you checked and saved. Tests are only compared when the units match, and each result is judged against the normal range printed on its own report. This is not medical advice – ask your doctor what these changes mean for you.</p>`;
 }
 
 /* =====================================================================
@@ -528,11 +629,21 @@ function openLabForm(lab, scan) {
             doctorId: val(body, 'doctorId'), notes: val(body, 'notes'),
             tests: $$('.test-row', body).map(r => ({
               name: val(r, 't_name'), value: val(r, 't_value'), unit: val(r, 't_unit'), range: val(r, 't_range'),
-            })).filter(t => t.name),
+            })).filter(t => t.name).map(t => {
+              const old = lab.tests.find(x => testKey(x.name) === testKey(t.name));
+              return old && 'remark' in old ? { ...t, remark: old.remark } : t;
+            }),
           };
           if (!updated.date) { alert('Please enter the report date.'); return false; }
           upsert(state.labs, updated);
-          await save(); render(); toast('Lab report saved ✔');
+          await save();
+          // After an upload, jump to the dashboard comparison if this is now the latest report
+          const isLatest = [...state.labs].sort(byDateDesc)[0]?.id === updated.id;
+          if (scan && isLatest) {
+            go('dashboard');
+            $('#lab-compare')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            toast('Lab report saved ✔ – here’s how it compares with your previous results');
+          } else { render(); toast('Lab report saved ✔'); }
         },
       },
     ],
@@ -834,6 +945,11 @@ function viewDashboard() {
     </div>
   </div>
 
+  ${latest ? `<div class="card" id="lab-compare">
+    <div class="card-head"><h2>Latest vs previous lab results</h2><button class="btn ghost sm" data-goto="labs">All reports</button></div>
+    ${compareInsights(latest)}
+  </div>` : ''}
+
   <div class="card">
     <div class="card-head">
       <div><h2>Latest lab report${latest ? ': ' + esc(latest.title) : ''}</h2>
@@ -878,9 +994,9 @@ function trendTable(name) {
   const rows = state.labs.flatMap(l => l.tests.filter(t => t.name.trim().toLowerCase() === name.toLowerCase()).map(t => ({ ...t, date: l.date, title: l.title })))
     .sort(byDateDesc);
   if (!rows.length) return '';
-  return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Result</th><th>Normal range</th><th>Status</th><th>Report</th></tr></thead>
-    <tbody>${rows.map(r => { const f = computeFlag(r); return `<tr class="${f}"><td>${fmtDate(r.date)}</td><td><span class="num">${esc(r.value)}</span> <span class="muted">${esc(r.unit)}</span></td>
-      <td class="muted">${esc(r.range) || '—'}</td><td>${flagBadge(f)}</td><td class="small muted">${esc(r.title)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Result</th><th>Normal range</th><th>Report</th></tr></thead>
+    <tbody>${rows.map(r => { const f = computeFlag(r); return `<tr class="${f}"><td>${fmtDate(r.date)}</td><td>${valueCell(r, f)}</td>
+      <td class="muted">${esc(r.range) || '—'}</td><td class="small muted">${esc(r.title)}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
 function viewRx() {
@@ -979,6 +1095,15 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === currentView));
   const trend = $('#trend-select');
   if (trend) trend.onchange = () => { $('#trend-out').innerHTML = trend.value ? trendTable(trend.value) : ''; };
+  $$('input.remark').forEach(inp => {
+    inp.onchange = async () => {
+      const t = findIn(state.labs, inp.dataset.lab)?.tests[+inp.dataset.idx];
+      if (!t) return;
+      t.remark = inp.value.trim();
+      await save(); toast('Remark saved ✔');
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+  });
 }
 
 function go(view) { currentView = view; render(); window.scrollTo(0, 0); }

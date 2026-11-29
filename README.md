@@ -4,7 +4,7 @@ A personal health record app that runs entirely in your web browser. It keeps yo
 
 - **Scan instead of typing:** upload a photo or PDF of a lab report or prescription. The app reads it, and you check the details before saving.
 - **See what matters:** the dashboard shows upcoming appointments, current medicines (with Morning / Afternoon / Night timing and food instructions) and lab results marked High or Low.
-- **Track over time:** compare each lab report with the previous one, and follow a test such as HbA1c across reports.
+- **Track over time:** compare your latest lab report with earlier results on the dashboard, and follow a test such as HbA1c across reports.
 - **Private by design:** all data stays in your browser on your own computer. Nothing is uploaded, and there's no account or server.
 - **Share when you choose:** send a read-only summary file to family or a doctor, print it, or download a backup.
 
@@ -14,8 +14,8 @@ No installation needed: open `index.html` in Chrome or Edge.
 
 | Page | What you can do |
 |---|---|
-| **Dashboard** | See your next appointments, latest lab report (High/Low results highlighted), current medicines, doctors and allergies |
-| **Lab reports** | Upload a photo or PDF, then **check and confirm** what was read before it's saved. Edit or delete any report, compare each result with your previous report, and track one test (e.g. HbA1c) over time |
+| **Dashboard** | See your next appointments, latest lab report (High/Low results highlighted), **how it compares with your previous results** (back to normal, newly out of range, closer to or further from range, with the change and %), current medicines, doctors and allergies. After you upload a new lab report, the app takes you straight to this comparison |
+| **Lab reports** | Upload a photo or PDF, then **check and confirm** what was read before it's saved. Results are colour-coded against the normal range. Edit or delete any report, and track one test (e.g. HbA1c) over time |
 | **Prescriptions** | Upload or add prescriptions and mark them current or stopped. Set when and how each medicine is taken (see below). If a "review after 1 month" note is found, it offers to add the appointment |
 | **Appointments** | Add, edit or mark as done. **Monthly** appointments add the next month's visit automatically |
 | **Doctors** | Two doctors are set up already: click **Edit** to fill in their details. You can also add or remove doctors |
