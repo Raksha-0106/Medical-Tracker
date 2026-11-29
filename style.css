@@ -99,12 +99,13 @@ tr.low td:first-child { border-left: 3px solid var(--low); }
 .num { font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* ============ Lab comparison insights ============ */
-.insight-list { list-style: none; padding: 0; margin: 0 0 .9rem; }
-.insight-list li { padding: .5rem .7rem; border-radius: 8px; margin-bottom: .35rem; background: var(--bg); font-size: .92rem; }
-.insight-list li.good { background: var(--ok-soft); }
-.insight-list li.warn { background: var(--high-soft); }
-.insight-list li.mid { background: var(--low-soft); }
-.chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.val.high { color: var(--high); }
+.val.low { color: var(--low); }
+.val.normal { color: var(--ok); }
+.th-date { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text); }
+table.compare th:last-child, table.compare td.remark-cell { min-width: 220px; }
+input.remark { padding: .3rem .45rem; font-size: .85rem; }
+@media print { input.remark { border: none; padding: 0; } }
 
 /* ============ Appointment items ============ */
 .appt { display: flex; gap: .9rem; align-items: center; padding: .65rem 0; border-bottom: 1px solid var(--line); }
