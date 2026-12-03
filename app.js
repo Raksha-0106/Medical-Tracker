@@ -105,6 +105,7 @@ function defaultState() {
     labs: [],
     prescriptions: [],
     appointments: [],
+    notes: '', // free-text notes shown on the dashboard
   };
 }
 
@@ -613,7 +614,11 @@ function medRow(m = {}) {
       ${foodOpts.map(f => `<option ${f === m.food ? 'selected' : ''}>${esc(f)}</option>`).join('')}
     </select>
     <input class="m-dur" name="m_duration" placeholder="How long e.g. 30 days" value="${esc(m.duration)}">
-    <button type="button" class="icon-btn m-rm" data-remove-row title="Remove">✕</button>
+    <div class="m-ctl">
+      <button type="button" class="icon-btn m-up" data-move="up" title="Move up" aria-label="Move up">▲</button>
+      <button type="button" class="icon-btn" data-remove-row title="Remove" aria-label="Remove">✕</button>
+      <button type="button" class="icon-btn m-down" data-move="down" title="Move down" aria-label="Move down">▼</button>
+    </div>
   </div>`;
 }
 
@@ -968,6 +973,11 @@ function viewDashboard() {
 
   ${p.allergies ? `<div class="notice error"><strong>Allergies:</strong> ${esc(p.allergies)}</div>` : ''}
 
+  <div class="card">
+    <div class="card-head"><h2>Notes</h2><span class="small muted" id="notes-status"></span></div>
+    <textarea id="dash-notes" class="dash-notes" placeholder="Anything extra to remember, e.g. questions for the doctor, tests to ask about, things to buy…">${esc(state.notes)}</textarea>
+  </div>
+
   <div class="grid grid-2">
     <div class="card">
       <div class="card-head"><h2>Upcoming appointments</h2><button class="btn ghost sm" data-goto="appts">See all</button></div>
@@ -989,16 +999,6 @@ function viewDashboard() {
     <div class="card-head"><h2>Latest vs previous lab results</h2><button class="btn ghost sm" data-goto="labs">All reports</button></div>
     ${compareInsights(latest)}
   </div>` : ''}
-
-  <div class="card">
-    <div class="card-head">
-      <div><h2>Latest lab report${latest ? ': ' + esc(latest.title) : ''}</h2>
-      ${latest ? `<div class="small muted">${fmtDate(latest.date)}${latest.labName ? ' · ' + esc(latest.labName) : ''}${latest.doctorId ? ' · for ' + esc(doctorName(latest.doctorId)) : ''}</div>` : ''}</div>
-      <button class="btn ghost sm" data-goto="labs">All reports</button>
-    </div>
-    ${latest ? testsTable(latest) + (latest.notes ? `<p class="small">📝 ${esc(latest.notes)}</p>` : '') : '<p class="empty">No lab reports yet. Upload a photo or PDF to get started.</p>'}
-    ${labs.length > 1 ? `<p class="small muted">Earlier: ${labs.slice(1, 4).map(l => `${esc(l.title)} (${fmtDate(l.date)})`).join(' · ')}</p>` : ''}
-  </div>
 
   <div class="card">
     <div class="card-head"><h2>Current medicines</h2><button class="btn ghost sm" data-goto="rx">Prescriptions</button></div>
@@ -1144,6 +1144,20 @@ function render() {
     };
     inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
   });
+  const notes = $('#dash-notes');
+  if (notes) {
+    // saves by itself shortly after you stop typing
+    let timer;
+    const saveNotes = async () => {
+      clearTimeout(timer);
+      if (state.notes === notes.value) return;
+      state.notes = notes.value;
+      await save();
+      const st = $('#notes-status'); if (st) st.textContent = 'Saved ✔';
+    };
+    notes.oninput = () => { $('#notes-status').textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(saveNotes, 800); };
+    notes.onchange = saveNotes;
+  }
 }
 
 function go(view) { currentView = view; render(); window.scrollTo(0, 0); }
@@ -1323,6 +1337,15 @@ function bindEvents() {
       refreshDots(wrap);
       return;
     }
+    const move = e.target.closest('[data-move]');
+    if (move) {
+      // change the order of medicines; serial numbers follow automatically
+      const row = move.closest('.med-row');
+      if (move.dataset.move === 'up' && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+      if (move.dataset.move === 'down' && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+      move.focus();
+      return;
+    }
     const rm = e.target.closest('[data-remove-row]');
     if (rm) { rm.closest('.row, .med-row').remove(); return; }
 
@@ -1343,6 +1366,7 @@ function bindEvents() {
 // Upgrades data saved by older versions of the app
 function normalizeState(s) {
   s.prescriptions.forEach(p => { p.medicines = (p.medicines || []).map(normalizeMed); });
+  if (typeof s.notes !== 'string') s.notes = '';
   return s;
 }
 

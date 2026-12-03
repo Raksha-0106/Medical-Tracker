@@ -157,7 +157,17 @@ textarea { min-height: 70px; resize: vertical; }
 .med-row .m-times { grid-area: times; display: flex; flex-direction: column; }
 .med-row .m-food { grid-area: food; }
 .med-row .m-dur { grid-area: dur; }
-.med-row .m-rm { grid-area: rm; align-self: start; }
+.med-row .m-ctl { grid-area: rm; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+.med-row .m-ctl .icon-btn { padding: .15rem .4rem; font-size: .85rem; }
+/* nothing to move past at the ends of the list */
+.med-row:first-child .m-up, .med-row:last-child .m-down { visibility: hidden; }
+
+/* Comparison table: vertical lines between columns */
+table.compare th + th, table.compare td + td { border-left: 1px solid var(--line); }
+table.compare th { font-weight: 700; color: var(--text); }
+
+/* Dashboard notes */
+textarea.dash-notes { min-height: 110px; }
 
 /* Dosage pattern 1-0-1 with hollow circles underneath (filled = taken) */
 .dosage { display: inline-grid; grid-template-columns: repeat(5, auto); justify-items: center; column-gap: .15rem; row-gap: .2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
